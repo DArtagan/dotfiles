@@ -178,12 +178,38 @@
   };
 
   # systemd runs sleep hooks with next to no PATH, so name binaries in full.
-  environment.etc."systemd/system-sleep/bluetooth-rebind".source =
-    pkgs.writeShellScript "bluetooth-rebind" ''
+  environment.etc = {
+    "systemd/system-sleep/bluetooth-rebind".source = pkgs.writeShellScript "bluetooth-rebind" ''
       if [ "$1" = post ] && [ "''${SYSTEMD_SLEEP_ACTION:-$2}" = hibernate ]; then
         ${pkgs.coreutils}/bin/touch /run/bluetooth-rebind
       fi
     '';
+
+    # TODO: remove once the instant-wake source is found. In S3 the firmware
+    # handles the wake and Linux isn't told why, even with pm_debug_messages.
+    # So log which ACPI events and wakeup sources counted across each sleep:
+    # ff_pwr_btn is the power button; gpe0A, the EC, also ticks ~2/s awake.
+    "systemd/system-sleep/wake-debug".source = pkgs.writeShellScript "wake-debug" ''
+      snap() {
+        for f in /sys/firmware/acpi/interrupts/*; do
+          read -r n _ < "$f" && echo "acpi:''${f##*/} $n"
+        done
+        for w in /sys/class/wakeup/*; do
+          echo "''${w##*/}:$(< "$w/name") $(< "$w/event_count")"
+        done
+      }
+      case "$1" in
+        pre) snap > /run/wake-debug.pre ;;
+        post)
+          snap | ${pkgs.gawk}/bin/awk -v act="''${SYSTEMD_SLEEP_ACTION:-$2}" '
+            NR == FNR { a[$1] = $2; next }
+            $2 != a[$1] { d = d sprintf(" %s+%d", $1, $2 - a[$1]) }
+            END { print "wake-debug (" act "):" (d == "" ? " nothing counted" : d) }
+          ' /run/wake-debug.pre -
+          ;;
+      esac
+    '';
+  };
 
   services = {
     # Awake, hibernate at upower's PercentageAction (2%), ahead of vpower/Steam.
