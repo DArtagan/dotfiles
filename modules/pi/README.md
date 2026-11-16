@@ -8,8 +8,8 @@ than symlinked; see `lib/merge-json-into.nix`.
 - **Model provider:** [`pi-claude-bridge`](https://github.com/elidickinson/pi-claude-bridge),
   which runs Claude Code (via the Agent SDK) on the Claude subscription. Packaged in
   `pkgs/pi-claude-bridge` to carry local patches, and loaded from the store.
-  Its opt-in AskClaude tool is on: when another provider's model is in use, it can
-  hand questions or tasks to Claude Code (read-only unless it asks for `full`).
+  Its AskClaude tool, which let other providers' models hand work to Claude Code,
+  moved to a separate package in 0.11.0 and isn't installed.
 - **Plan quotas:** [pi-quotas](https://github.com/latentminds-ai/pi-quotas), packaged
   in `pkgs/pi-quotas`. Shows the Claude plan's 5h/7d windows in the footer, plus
   `/quotas` and near-limit warnings. For claude-bridge models, the bridge passes on
@@ -201,9 +201,11 @@ Both listen on every address and rely on the firewall, which trusts only
 loopback, `tailscale0`, and the Steam Deck's hotspot (`ap0`). agegr has no
 password; both reject requests from other sites. agegr serves `<host>`,
 `<host>.forge.local`, and IP addresses; prc only `http://<host>.forge.local:8787`.
-It's plain HTTP: Headscale can't issue certificates for `tailscale serve`
-([juanfont/headscale#2527](https://github.com/juanfont/headscale/issues/2527)),
-so neither can send push notifications or install as an app.
+It's plain HTTP: Headscale can't issue certificates for `tailscale serve`, so
+neither can send push notifications or install as an app. Support is on Headscale's
+main branch but in no release
+([juanfont/headscale#2527](https://github.com/juanfont/headscale/issues/2527)), and
+it solves ACME DNS-01 through a public DNS zone, which `forge.local` isn't.
 
 agegr's sessions get the service's environment, not a shell's: `PATH` is set to
 the user profile and system paths in `remote.nix`, but nothing else is. A new
