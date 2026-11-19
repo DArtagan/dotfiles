@@ -21,6 +21,18 @@ than symlinked; see `lib/merge-json-into.nix`.
   wrapper added in `pkgs/ketch`. See below.
 - **Google Calendar:** read-only, through [gog](https://gogcli.sh) (`google.nix`).
   See below.
+- **Todoist:** Doist's `td` CLI, with its skill added in `pkgs/todoist-cli`. See
+  below.
+- **Tools' skills** (`tools.nix`): ketch, gog and Todoist's `td` each ship their agent
+  skills in `share/skills/<pname>/<skill>`, the layout nixpkgs settled on
+  ([#547426](https://github.com/NixOS/nixpkgs/issues/547426)) and its
+  `installAgentSkills` hook writes. pi's settings list those directories in `skills`;
+  pier lists the same ones itself (below, "pier"). Nothing is linked into
+  `~/.pi/agent/skills`.
+- **Tool calls in order:** a local extension (`sequential-file-tools.ts`). pi runs a
+  message's tool calls in parallel, so a `bash` call could run before the write or
+  edit it was batched with had landed; the extension makes such a batch run one call
+  at a time. pier doesn't need it: its daemon runs every batch in order.
 - **Asking instead of guessing:**
   [rpiv-ask-user-question](https://github.com/juicesharp/rpiv-mono/tree/main/packages/rpiv-ask-user-question),
   packaged in `pkgs/rpiv-ask-user-question` from its npm release. Adds an
@@ -89,8 +101,9 @@ unavailable too.
 
 ketch is a stateless Go CLI (`search`, `scrape`, `crawl`, plus `code` for public
 source via grep.app and `docs` for library docs via Context7). pi reaches it
-through its bash tool, guided by ketch's upstream skill (`skills/ketch`, listed
-in `settings.json` `skills`).
+through its bash tool, guided by ketch's upstream skill (`skills/ketch` in its
+source, installed in `share/skills/ketch/ketch` and listed in `settings.json`
+`skills`).
 
 Why ketch:
 
@@ -132,7 +145,8 @@ start the browser.
 
 `google.nix` gives pi read access to
 william@weiskopf.me's calendars through [gog](https://gogcli.sh), with gog's
-`gog` and `gog-calendar` skills linked into `~/.pi/agent/skills`. We chose gog
+`gog` and `gog-calendar` skills, installed side by side in `share/skills/gog`
+(gog-calendar refers to `../gog`). We chose gog
 over Google's `gws` for its safety controls.
 
 The `gog` on `PATH` is built by `pkgs/gog-safe` with a safety profile compiled in
@@ -168,6 +182,46 @@ gog calendar events --today
 `auth add` opens a browser; `--manual` prints a URL to open elsewhere instead.
 The token goes in GNOME Keyring, which both hosts run. gog can't read it while the
 keyring is locked or unreachable, e.g. over SSH with no desktop session.
+
+## Todoist
+
+Doist's [Todoist CLI](https://github.com/Doist/todoist-cli), `td`, installed in every
+home (`default.nix`), with its agent skill in `share/skills/todoist-cli/todoist-cli`.
+nixpkgs' package doesn't install the skill, so `pkgs/todoist-cli` adds it: `td skill
+install` writes it at build time, matched to `td`'s version, with no network or login.
+
+### Logging in
+
+Once on each host:
+
+```bash
+td auth login              # or --read-only, for a token td won't write with
+td auth status
+td today
+```
+
+`auth login` opens a browser for Todoist's OAuth consent; `--no-browser-open`
+prints the URL instead. The token goes in GNOME Keyring under service
+`todoist-cli`, and `td` shows up under Todoist's connected apps, where it can be
+revoked per device.
+
+`td` needs the keyring unlocked. In a desktop session GNOME prompts to unlock it
+when asked; over SSH with no session, `td` can't log in. If that ever matters, a
+personal API token from sops in `TODOIST_API_TOKEN` takes precedence over the
+keyring login.
+
+### Where td looks for a token
+
+In order: `TODOIST_API_TOKEN`, then the keyring, then a plaintext `api_token` in
+`~/.config/todoist-cli/config.json` (written only by
+`--credential-store=plaintext`).
+
+Scripts that call the API directly can get the stored token with
+`TOKEN=$(td auth token view)`. Capture it; never print it, since agent
+transcripts keep command output. It refuses while `TODOIST_API_TOKEN` is set.
+
+The keyring is unlocked for the whole session and has no per-app access control,
+so any process running as the user, agents included, can read the token.
 
 ## Remote access
 
@@ -230,3 +284,69 @@ Local changes, none sent upstream yet:
 Ending the trial: drop the loser's service and package from `remote.nix` (and,
 for prc, the activation that loads its extension), or delete `remote.nix` and its
 imports in `flake.nix`.
+
+## pier
+
+[pier](https://github.com/DArtagan/pier) (`~/repositories/pier`) runs pi on Pi Durable:
+one daemon per host owns every conversation, and `pier` in any pane attaches to it as a
+client. Claude comes through Earendil's pi-claude-code, on Claude Code's own login.
+`pier.nix` packages it from a release tag (`pkgs/pier`) and runs `pier daemon` as a
+user service on the NixOS hosts (imported per host in `flake.nix`), started at login.
+Classic `pi`, above, is untouched; the two share only `~/.pi/agent`, and not for
+skills.
+
+**Skills.** `pier.nix` lists the skill directories pier offers and passes them to the
+daemon as `PIER_SKILLS`; each project's `.agents/skills` and `.pi/skills` come on top.
+The list is the tools' skills (`tools.nix`), the same ones pi's settings carry but not
+read from them, so dropping pi leaves pier's configuration whole. It's a plain list,
+not a module option: an option belongs in a Nix module of pier's own, if it gets one. A
+changed list reaches the daemon at its next restart.
+
+```bash
+pier                  # in a project: continue its newest conversation, or start one
+pier new              # start a new one
+pier resume <n>       # attach to conversation #<n>
+pier list [--all]     # conversations here (or everywhere)
+systemctl --user restart pier   # pick up a new version, when idle
+journalctl --user -u pier       # the daemon's log
+```
+
+In the client, `/help` lists the keys and commands. Leaving a pane (Ctrl+C on an
+empty editor, `/detach`) doesn't stop its run. The storage is
+`~/.local/state/pier/pier.sqlite`, the socket `$XDG_RUNTIME_DIR/pier/pier.sock`.
+
+How the service is set up, and why:
+
+- **A switch doesn't restart it.** A restart interrupts every pane's run. So the unit
+  has `X-SwitchMethod=keep-old`, which sd-switch reads as "keep the running unit
+  active" (`src/lib.rs` in sd-switch 0.6.4, read 2026-11-16; not yet watched in a
+  switch). Restart it by hand when nothing is running.
+- **Tools get the pane's environment.** Each conversation's tools run with the whole
+  environment of the pane that last attached (devenv's PATH, `SSH_AUTH_SOCK`, …), laid
+  over the unit's. The unit's `PATH` is for the daemon and Claude Code;
+  `GIT_CONFIG_GLOBAL` points at the agents' git config, as the `pi` wrapper's does,
+  and reaches tools since panes don't set it. A tool keeps the pane's `SSH_AUTH_SOCK`
+  after the pane detaches, while that agent lives; see `todos/ssh-agent.md`.
+- **`KillMode=control-group`**, systemd's default, spelled out. Durable runs each tool,
+  and pi-claude-code each Claude Code, in a process group of its own, so only the
+  cgroup kill reaps them: killing the daemon's process group once left a command
+  running, which wrote its file after the model was told it was interrupted (pier's
+  gate, 2026-11-12).
+- **What a stop does to a running tool** (2026-11-16, the unit run with `systemd-run`):
+  systemd sends SIGTERM to the whole cgroup at once, so a running bash call dies with
+  exit code 143 while the daemon is still up, and is stored as a failed command, not
+  as interrupted. Nothing it started survives. On restart, Durable picks the turn up
+  without being asked, and the model sees the 143.
+- **`Restart=on-failure`**: Durable resumes every conversation's work when it's back.
+- **No `.socket` unit**: the daemon can't take an inherited socket.
+- **Usage credits**: `PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS` isn't set, so a turn that
+  Claude Code would bill to Extra Usage fails instead.
+
+Checked on thenixbeast on 2026-11-16, with the unit's command and environment under
+`systemd-run`, before the first switch: a Claude turn ran bash in the pane's
+directory and saw both the pane's variables and the unit's `GIT_CONFIG_GLOBAL`; the
+daemon idled at about 210 MiB (355 MiB peak). The package's closure is 331 MiB, pier's
+own pi packages included.
+
+Bumping pier: `modules/pi/UPDATING.md`. Its pi packages come from its own lockfile, so
+bumping pi there is pier's business (its gate, its changelog), not this repo's.
