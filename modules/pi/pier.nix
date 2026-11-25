@@ -19,9 +19,25 @@ let
     "${tools.gog}/share/skills/gog"
     "${tools.todoist-cli}/share/skills/todoist-cli"
   ];
+  agentGitConfig = "${config.home.homeDirectory}/${config.xdg.configFile."git/config-agent".target}";
 in
 {
   home.packages = [ pier ];
+
+  # pier's own configuration, read when the daemon starts (pier's README, "Configuration"):
+  # a change reaches it at its next restart, which keep-old (below) leaves to you.
+  # A tool call gets only the environment contract's variables: the login shell's, the
+  # project's direnv, these, and pier's identity; nothing of the daemon's or a pane's.
+  xdg.configFile."pier/config.yaml".source = (pkgs.formats.yaml { }).generate "pier-config.yaml" {
+    inherit skills;
+    tools.variables = {
+      # Agents' git config: plain `git diff`, without difftastic (default.nix).
+      GIT_CONFIG_GLOBAL = agentGitConfig;
+      # No pager waits on a terminal that isn't there.
+      PAGER = "cat";
+      GIT_PAGER = "cat";
+    };
+  };
 
   systemd.user.services.pier = {
     Unit = {
@@ -36,13 +52,11 @@ in
       Environment = [
         # pi-claude-code runs `claude` from the PATH otherwise.
         "PI_CLAUDE_CODE_COMMAND=${lib.getExe pkgs.claude-code}"
-        # Each conversation's tools get the environment of the pane that last attached,
-        # laid over this one; this PATH is for the daemon and Claude Code themselves.
+        # For the daemon and Claude Code themselves; tools get the login shell's PATH.
         "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
-        # Panes don't set this (only the wrapped `pi` does), so tools inherit it from here.
-        "GIT_CONFIG_GLOBAL=${config.home.homeDirectory}/${config.xdg.configFile."git/config-agent".target}"
-        # The skills it offers, `:`-separated. pier reads nothing of pi's for skills. A
-        # changed list reaches the daemon at its next restart.
+        # Until pier is bumped past 0.7.0, which reads neither config.yaml nor its own
+        # tools' variables: its tools inherit these. Remove both with that bump.
+        "GIT_CONFIG_GLOBAL=${agentGitConfig}"
         "PIER_SKILLS=${lib.concatStringsSep ":" skills}"
       ];
       # Durable runs each tool, and pi-claude-code each Claude Code, in a process group of
