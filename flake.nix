@@ -113,9 +113,11 @@
                 ];
                 distributedBuilders.acceptBuilds = true;
                 tailscale.operator = "will";
+                sway.vulkanRenderer = true; # for HDR
                 sway.outputs = {
                   "DP-3" = {
                     adaptive_sync = "on";
+                    hdr = "on"; # Toggle live with `swaymsg output DP-3 hdr toggle`
                     mode = "3840x2160@144Hz"; # Workaround for NVIDIA DSC bug causing horizontal line artifacts at 160Hz when there's a lot on the screen (e.g. 3 firefox windows) — try removing periodically to check if fixed upstream
                   };
                 };
