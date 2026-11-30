@@ -234,6 +234,36 @@
     gnomeExtensions.appindicator # app icon system tray
   ];
 
+  # Keep GDM's greeter WirePlumber off Bluetooth, so ours gets the Hands-Free
+  # profile and GNOME's Sound settings offer a headset as both "Headphones"
+  # (A2DP) and "Headset" (HFP). BlueZ lets one client register Hands-Free, and
+  # the greeter's WirePlumber starts first. Valve's config (via Jovian) turns off
+  # WirePlumber's logind seat monitoring for Bluetooth, which would otherwise make
+  # the greeter let go at login. Ours then fails ("RegisterProfile() failed:
+  # org.bluez.Error.NotPermitted") and never retries, leaving only A2DP. %u is
+  # the user, so only the greeter users (`gdm-greeter`, `gdm-greeter-2`, ...,
+  # whichever GDM picks) have an env file to load.
+  systemd.user.services.wireplumber.serviceConfig.EnvironmentFile =
+    let
+      noBluetooth = pkgs.writeTextDir "wireplumber/wireplumber.conf.d/90-no-bluetooth.conf" ''
+        wireplumber.profiles = {
+          main = {
+            monitor.bluez = disabled
+            monitor.bluez-midi = disabled
+          }
+        }
+      '';
+      envFile = pkgs.writeText "wireplumber-greeter.env" "XDG_CONFIG_HOME=${noBluetooth}\n";
+      greeters = lib.filter (lib.hasPrefix "gdm-greeter") (lib.attrNames config.users.users);
+      envFiles = pkgs.linkFarm "wireplumber-user-env" (
+        map (user: {
+          name = user;
+          path = envFile;
+        }) greeters
+      );
+    in
+    "-${envFiles}/%u";
+
   # TODO: unify usernames to `will` and move this all to configuration.nix
   users.users = {
     willy = {
