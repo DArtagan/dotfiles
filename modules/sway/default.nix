@@ -14,11 +14,6 @@
       type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
       default = { };
     };
-    vulkanRenderer = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Start sway from greetd with wlroots' Vulkan renderer instead of GLES2. Required for `hdr on` outputs.";
-    };
     enableGreetd = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -29,12 +24,6 @@
   config =
     let
       username = config.my.sway.username;
-      # Set on the greetd command rather than in the sway wrapper's
-      # extraSessionCommands: home-manager's checkConfig runs the wrapped sway in
-      # the build sandbox, where the Vulkan renderer can't start (no DRM FD).
-      swayCommand =
-        lib.optionalString config.my.sway.vulkanRenderer "env WLR_RENDERER=vulkan "
-        + "sway --unsupported-gpu";
       # GTK askpass helper so `sudo` invoked without a TTY (e.g. from a Claude
       # Code session via `! sudo ...`) pops a graphical password prompt instead
       # of failing. sudo uses this automatically when no terminal is available.
@@ -63,15 +52,11 @@
         '';
 
         etc."greetd/environments" = lib.mkIf config.my.sway.enableGreetd {
-          # Plain sway stays listed as a GLES2 fallback when swayCommand differs.
-          text = lib.concatLines (
-            lib.unique [
-              swayCommand
-              "sway --unsupported-gpu"
-              "fish"
-              "bash"
-            ]
-          );
+          text = ''
+            sway --unsupported-gpu
+            fish
+            bash
+          '';
         };
       };
 
@@ -80,7 +65,7 @@
         # unitConfig.After = [ "docker.service" ];
         settings = {
           default_session = {
-            command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd '${swayCommand}'";
+            command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd 'sway --unsupported-gpu'";
             user = "greeter";
           };
         };
