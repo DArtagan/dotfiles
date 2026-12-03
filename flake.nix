@@ -129,6 +129,7 @@
                     imports = [
                       ./home.nix
                       ./modules/airplay/hm.nix
+                      ./modules/easyeffects/hm.nix
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
@@ -188,6 +189,7 @@
                     imports = [
                       ./home.nix
                       ./modules/hotspot/hm.nix
+                      ./modules/easyeffects/hm.nix
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
