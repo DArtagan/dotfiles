@@ -71,6 +71,15 @@
         };
       };
 
+      # For the media keys below. Only in Sway: GNOME tracks players itself and
+      # shows playerctld as one more, mirroring the active player, so every MPRIS
+      # update is handled twice by the shell's main thread.
+      services.playerctld.enable = true;
+      systemd.user.services.playerctld = {
+        wantedBy = lib.mkForce [ "sway-session.target" ];
+        partOf = [ "sway-session.target" ];
+      };
+
       systemd.services.greetd = lib.mkIf config.my.sway.enableGreetd {
         serviceConfig.Type = "idle";
         unitConfig.After = [ "timers.target" ];

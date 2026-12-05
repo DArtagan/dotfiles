@@ -178,12 +178,38 @@
   };
 
   # systemd runs sleep hooks with next to no PATH, so name binaries in full.
-  environment.etc."systemd/system-sleep/bluetooth-rebind".source =
-    pkgs.writeShellScript "bluetooth-rebind" ''
+  environment.etc = {
+    "systemd/system-sleep/bluetooth-rebind".source = pkgs.writeShellScript "bluetooth-rebind" ''
       if [ "$1" = post ] && [ "''${SYSTEMD_SLEEP_ACTION:-$2}" = hibernate ]; then
         ${pkgs.coreutils}/bin/touch /run/bluetooth-rebind
       fi
     '';
+
+    # TODO: remove once the instant-wake source is found. In S3 the firmware
+    # handles the wake and Linux isn't told why, even with pm_debug_messages.
+    # So log which ACPI events and wakeup sources counted across each sleep:
+    # ff_pwr_btn is the power button; gpe0A, the EC, also ticks ~2/s awake.
+    "systemd/system-sleep/wake-debug".source = pkgs.writeShellScript "wake-debug" ''
+      snap() {
+        for f in /sys/firmware/acpi/interrupts/*; do
+          read -r n _ < "$f" && echo "acpi:''${f##*/} $n"
+        done
+        for w in /sys/class/wakeup/*; do
+          echo "''${w##*/}:$(< "$w/name") $(< "$w/event_count")"
+        done
+      }
+      case "$1" in
+        pre) snap > /run/wake-debug.pre ;;
+        post)
+          snap | ${pkgs.gawk}/bin/awk -v act="''${SYSTEMD_SLEEP_ACTION:-$2}" '
+            NR == FNR { a[$1] = $2; next }
+            $2 != a[$1] { d = d sprintf(" %s+%d", $1, $2 - a[$1]) }
+            END { print "wake-debug (" act "):" (d == "" ? " nothing counted" : d) }
+          ' /run/wake-debug.pre -
+          ;;
+      esac
+    '';
+  };
 
   services = {
     # Awake, hibernate at upower's PercentageAction (2%), ahead of vpower/Steam.
@@ -207,6 +233,36 @@
   environment.systemPackages = with pkgs; [
     gnomeExtensions.appindicator # app icon system tray
   ];
+
+  # Keep GDM's greeter WirePlumber off Bluetooth, so ours gets the Hands-Free
+  # profile and GNOME's Sound settings offer a headset as both "Headphones"
+  # (A2DP) and "Headset" (HFP). BlueZ lets one client register Hands-Free, and
+  # the greeter's WirePlumber starts first. Valve's config (via Jovian) turns off
+  # WirePlumber's logind seat monitoring for Bluetooth, which would otherwise make
+  # the greeter let go at login. Ours then fails ("RegisterProfile() failed:
+  # org.bluez.Error.NotPermitted") and never retries, leaving only A2DP. %u is
+  # the user, so only the greeter users (`gdm-greeter`, `gdm-greeter-2`, ...,
+  # whichever GDM picks) have an env file to load.
+  systemd.user.services.wireplumber.serviceConfig.EnvironmentFile =
+    let
+      noBluetooth = pkgs.writeTextDir "wireplumber/wireplumber.conf.d/90-no-bluetooth.conf" ''
+        wireplumber.profiles = {
+          main = {
+            monitor.bluez = disabled
+            monitor.bluez-midi = disabled
+          }
+        }
+      '';
+      envFile = pkgs.writeText "wireplumber-greeter.env" "XDG_CONFIG_HOME=${noBluetooth}\n";
+      greeters = lib.filter (lib.hasPrefix "gdm-greeter") (lib.attrNames config.users.users);
+      envFiles = pkgs.linkFarm "wireplumber-user-env" (
+        map (user: {
+          name = user;
+          path = envFile;
+        }) greeters
+      );
+    in
+    "-${envFiles}/%u";
 
   # TODO: unify usernames to `will` and move this all to configuration.nix
   users.users = {

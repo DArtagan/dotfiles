@@ -129,6 +129,7 @@
                     imports = [
                       ./home.nix
                       ./modules/airplay/hm.nix
+                      ./modules/easyeffects/hm.nix
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
@@ -188,6 +189,7 @@
                     imports = [
                       ./home.nix
                       ./modules/hotspot/hm.nix
+                      ./modules/easyeffects/hm.nix
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
@@ -196,6 +198,16 @@
                     ];
                     home = {
                       stateVersion = "24.05";
+                    };
+                    # Plex Web re-sends unchanged track metadata several times a
+                    # second while playing, and GNOME Shell rebuilds its media
+                    # controls for each on the thread that draws frames and
+                    # delivers input, freezing the desktop every few seconds.
+                    # Without Firefox's MPRIS there is nothing to rebuild; the
+                    # cost is media keys and GNOME's player controls for Firefox.
+                    programs.firefox.policies.Preferences."media.hardwaremediakeys.enabled" = {
+                      Value = false;
+                      Status = "locked";
                     };
                     #systemd.user.targets.tray = {
                     #  Unit = {

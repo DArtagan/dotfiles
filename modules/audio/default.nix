@@ -21,7 +21,6 @@
       alsa.support32Bit = true;
       pulse.enable = true;
     };
-    playerctld.enable = true; # Enable keyboard media controls
     pulseaudio.enable = false;
   };
 }
