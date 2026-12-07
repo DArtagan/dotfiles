@@ -519,6 +519,11 @@
         # Set the Window titles based on what's open in tmux
         set-option -g set-titles on
 
+        # Name a window after the pier conversation in it: pier sets its pane's title
+        # ("#24 Re-encode the Robin Hood discs ◆") and the pane option @pier-conversation.
+        # Other windows keep tmux's default name: the command, [tmux] in copy mode
+        set -g automatic-rename-format '#{?#{@pier-conversation},#{pane_title},#{?pane_in_mode,[tmux],#{pane_current_command}}#{?pane_dead,[dead],}}'
+
         ## improve_new_window_binding
         bind "c" new-window -c "#{pane_current_path}"
 
