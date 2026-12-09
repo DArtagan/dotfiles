@@ -306,14 +306,30 @@ changed list reaches the daemon at its next restart.
 pier                  # in a project: continue its newest conversation, or start one
 pier new              # start a new one
 pier resume <n>       # attach to conversation #<n>
-pier list [--all]     # conversations here (or everywhere)
+pier list [--all]     # conversations here (or everywhere), by state
+pier restore          # after going back to an older pier: its store as before the upgrade
 systemctl --user restart pier   # pick up a new version, when idle
 journalctl --user -u pier       # the daemon's log
 ```
 
 In the client, `/help` lists the keys and commands. Leaving a pane (Ctrl+C on an
-empty editor, `/detach`) doesn't stop its run. The storage is
-`~/.local/state/pier/pier.sqlite`, the socket `$XDG_RUNTIME_DIR/pier/pier.sock`.
+empty editor, `/quit`) doesn't stop its run; Esc does. Ctrl+R (or ← on an empty
+editor) opens the conversations, grouped by state, on the one shown before; `/done`
+and `/name` mark and name one. The storage is `~/.local/state/pier/pier.sqlite`, the
+socket `$XDG_RUNTIME_DIR/pier/pier.sock`.
+
+**tmux** (`home.nix`, `programs.tmux`), as pier's README ("In tmux") asks: windows
+running pier are named after the conversation (`#24 Re-encode the Robin Hood discs ◆`,
+through `automatic-rename-format` and the pane option `@pier-conversation`); a run that
+ends or blocks while its pane has no focus rings the bell, which marks the window
+(`monitor-bell`, `bell-action any`); and focus events (`focusEvents`) tell pier which
+answers have been seen, for `◆` waiting. tmux reads its config only at start: a
+switch reaches the running server with `tmux source-file ~/.config/tmux/tmux.conf`.
+
+**Upgrading across a protocol change** (0.9.0's is 7): an older client and a newer
+daemon refuse each other, so after restarting the daemon, quit and reopen every pier
+pane. A daemon whose Durable upgrades the store copies it first (`pier restore` goes
+back); 0.8.0's did, from 0.7.0's store.
 
 How the service is set up, and why:
 

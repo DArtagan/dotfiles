@@ -12,16 +12,16 @@
 # types under node_modules, where this installs it.
 buildNpmPackage (finalAttrs: {
   pname = "pier";
-  version = "0.7.0";
+  version = "0.9.0";
 
   src = fetchFromGitHub {
     owner = "DArtagan";
     repo = "pier";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-w3KVufCY7JwRXc4JHRgxRq/EuDaBsmmzt+Vq9u9sc8A=";
+    hash = "sha256-R8mSZz7BWYLghJ64Fr58orT1HZAGW1Io1zqVAXuPvVE=";
   };
 
-  npmDepsHash = "sha256-urjBm4m6stBuR10+mZnMZTwKAx7SIKBnRLCcqCfmTqs=";
+  npmDepsHash = "sha256-hzKWw2jEWOD8Ku7RBfy6FoHFjWqo0lQngtvVN5XV4jw=";
 
   # It runs on Node 26 (`engines`, since 0.7.0), and its runtime is whichever node builds it.
   nodejs = nodejs_26;

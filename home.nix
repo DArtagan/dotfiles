@@ -519,9 +519,14 @@
         # Set the Window titles based on what's open in tmux
         set-option -g set-titles on
 
-        # Name a window after the pier conversation in it: pier sets its pane's title
-        # ("#24 Re-encode the Robin Hood discs ◆") and the pane option @pier-conversation.
-        # Other windows keep tmux's default name: the command, [tmux] in copy mode
+        # pier's navigation (its README, "In tmux"). Name a window after the pier
+        # conversation in it: pier sets its pane's title ("#24 Re-encode the Robin Hood
+        # discs ◆") and the pane option @pier-conversation. Other windows keep tmux's
+        # default name: the command, [tmux] in copy mode. A bell from pier, when a run
+        # ends or blocks unseen, marks its window (!); focus events (focusEvents, above)
+        # tell pier what's been seen. Both on by default in tmux; set so nothing relies on it
+        set -g automatic-rename on
+        set -g monitor-bell on
         set -g automatic-rename-format '#{?#{@pier-conversation},#{pane_title},#{?pane_in_mode,[tmux],#{pane_current_command}}#{?pane_dead,[dead],}}'
 
         ## improve_new_window_binding

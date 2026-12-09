@@ -54,8 +54,9 @@ in
         "PI_CLAUDE_CODE_COMMAND=${lib.getExe pkgs.claude-code}"
         # For the daemon and Claude Code themselves; tools get the login shell's PATH.
         "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
-        # Until pier is bumped past 0.7.0, which reads neither config.yaml nor its own
-        # tools' variables: its tools inherit these. Remove both with that bump.
+        # Until a pier release reads config.yaml and its tools' variables (pier's
+        # environment work, DArtagan/pier#23; 0.9.0 doesn't): its tools inherit these.
+        # Remove both with that bump.
         "GIT_CONFIG_GLOBAL=${agentGitConfig}"
         "PIER_SKILLS=${lib.concatStringsSep ":" skills}"
       ];
