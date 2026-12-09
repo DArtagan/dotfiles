@@ -64,7 +64,7 @@
       (pkgs.callPackage ./pkgs/qbz/package.nix { }) # removed from nixpkgs 2026-09-18 (upstream withdrawn); source comes from binary caches, see pkgs/qbz
       rclone
       rustdesk
-      shotcut
+      #shotcut  # Video editing software.  Had some real trouble doing time manipulation.  Theresa's Kyle highly recommends DaVinci Resolve - so try that next time.
       # tree  # Use `broot` instead, eventually remove this line if you prefer it
       ueberzugpp # Image preview for yazi
       unzip
