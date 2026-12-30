@@ -101,12 +101,18 @@
             ./modules/distributed_builders
             ./modules/droidcam
             ./modules/gaming
+            ./modules/pi/pier-secrets.nix
             ./modules/stylix
             ./modules/sway
             ./modules/tailscale
             ./hosts/thenixbeast
             {
               my = {
+                # This host's agents' token and key, in hosts/thenixbeast/secrets.yaml.
+                pier.credentials = {
+                  enable = true;
+                  user = "will";
+                };
                 airplay.interfaces = [
                   "eno1" # wired LAN
                   "wlp9s0" # MT7922, unused while on ethernet
@@ -159,11 +165,17 @@
             ./modules/distributed_builders
             ./modules/droidcam
             ./modules/hotspot
+            ./modules/pi/pier-secrets.nix
             ./modules/sway
             ./modules/tailscale
             ./hosts/steamdeck
             {
               my = {
+                # This host's agents' token and key, in hosts/steamdeck/secrets.yaml.
+                pier.credentials = {
+                  enable = true;
+                  user = "willy";
+                };
                 distributedBuilders.builders = [
                   "thenixbeast"
                   "mini-nas"

@@ -295,8 +295,14 @@ user service on the NixOS hosts (imported per host in `flake.nix`), started at l
 Classic `pi`, above, is untouched; the two share only `~/.pi/agent`, and not for
 skills.
 
-**Skills.** `pier.nix` lists the skill directories pier offers and passes them to the
-daemon as `PIER_SKILLS`; each project's `.agents/skills` and `.pi/skills` come on top.
+**Configuration.** `pier.nix` writes the daemon's configuration,
+`~/.config/pier/config.yaml` (pier's README, "Configuration"), which it reads when it
+starts: a change reaches it at its next restart. The unit's own environment is only
+`PI_CLAUDE_CODE_COMMAND` and the daemon's `PATH`. The model is pier's default
+(`claude-code/claude-opus-5-6`, which needs Claude Code 2.1.354 or later).
+
+**Skills.** `pier.nix` lists the skill directories pier offers, as the configuration's
+`skills`; each project's `.agents/skills` and `.pi/skills` come on top.
 The list is the tools' skills (`tools.nix`), the same ones pi's settings carry but not
 read from them, so dropping pi leaves pier's configuration whole. It's a plain list,
 not a module option: an option belongs in a Nix module of pier's own, if it gets one. A
@@ -313,8 +319,8 @@ journalctl --user -u pier       # the daemon's log
 ```
 
 In the client, `/help` lists the keys and commands. Leaving a pane (Ctrl+C on an
-empty editor, `/quit`) doesn't stop its run; Esc does. Ctrl+R (or ← on an empty
-editor) opens the conversations, grouped by state, on the one shown before; `/done`
+empty editor, `/quit`) doesn't stop its run; Esc does. ← on an empty editor opens
+the conversations, grouped by state, on the one shown before; `/done`
 and `/name` mark and name one. The storage is `~/.local/state/pier/pier.sqlite`, the
 socket `$XDG_RUNTIME_DIR/pier/pier.sock`.
 
@@ -326,7 +332,7 @@ ends or blocks while its pane has no focus rings the bell, which marks the windo
 answers have been seen, for `◆` waiting. tmux reads its config only at start: a
 switch reaches the running server with `tmux source-file ~/.config/tmux/tmux.conf`.
 
-**Upgrading across a protocol change** (0.9.0's is 7): an older client and a newer
+**Upgrading across a protocol change** (0.10.0's is 8): an older client and a newer
 daemon refuse each other, so after restarting the daemon, quit and reopen every pier
 pane. A daemon whose Durable upgrades the store copies it first (`pier restore` goes
 back); 0.8.0's did, from 0.7.0's store.
@@ -337,12 +343,29 @@ How the service is set up, and why:
   has `X-SwitchMethod=keep-old`, which sd-switch reads as "keep the running unit
   active" (`src/lib.rs` in sd-switch 0.6.4, read 2026-11-16; not yet watched in a
   switch). Restart it by hand when nothing is running.
-- **Tools get the pane's environment.** Each conversation's tools run with the whole
-  environment of the pane that last attached (devenv's PATH, `SSH_AUTH_SOCK`, …), laid
-  over the unit's. The unit's `PATH` is for the daemon and Claude Code;
-  `GIT_CONFIG_GLOBAL` points at the agents' git config, as the `pi` wrapper's does,
-  and reaches tools since panes don't set it. A tool keeps the pane's `SSH_AUTH_SOCK`
-  after the pane detaches, while that agent lives; see `todos/ssh-agent.md`.
+- **Tools get the environment contract's variables, never a pane's** (pier's README,
+  "The environment tools run with"): the login shell's listed ones, the project's
+  direnv, the configuration's `tools.variables`, and pier's identity (`PIER=1`,
+  `PIER_CONVERSATION`). `tools.variables` sets `GIT_CONFIG_GLOBAL` to the agents' git
+  config, as the `pi` wrapper's does, and `PAGER`/`GIT_PAGER` to `cat`. The unit's
+  `PATH` is for the daemon and Claude Code only. A pane's export, nix shell or
+  `SSH_AUTH_SOCK` doesn't reach tools: put it in the project's `.envrc`, or in
+  `tools.variables`.
+- **The agents' credentials, each host's own** (`pier-secrets.nix`,
+  `my.pier.credentials` in `flake.nix`): a fine-grained GitHub token,
+  `pier/github_token`, and an SSH key, `pier/ssh_key`, in the host's own
+  `hosts/<host>/secrets.yaml`, readable only by the daemon's user. `pier.nix` names them in
+  `config.yaml` by path, never by value (pier's README, "Credentials"):
+  - the token in every conversation, as `GH_TOKEN` and to git over HTTPS for
+    `github.com`;
+  - the key in conversations under `~/repositories/vulcanus-proxmox` and
+    `~/repositories/mini-nas`, through an ssh-agent of the daemon's, restricted to
+    vulcanus, its guests and mini-nas.
+
+  Those hosts accept each key only from its own host (vulcanus-proxmox's
+  `ansible/pier-agents.yaml` and `nixos/pier-agents.nix`, mini-nas's
+  `configuration.nix`). A host without them sets `my.pier.credentials.enable = false`,
+  and its pier runs with none.
 - **`KillMode=control-group`**, systemd's default, spelled out. Durable runs each tool,
   and pi-claude-code each Claude Code, in a process group of its own, so only the
   cgroup kill reaps them: killing the daemon's process group once left a command
