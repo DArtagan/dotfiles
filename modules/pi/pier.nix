@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
@@ -20,6 +21,41 @@ let
     "${tools.todoist-cli}/share/skills/todoist-cli"
   ];
   agentGitConfig = "${config.home.homeDirectory}/${config.xdg.configFile."git/config-agent".target}";
+
+  # This host's agents' credentials, when it has them (`my.pier.credentials`,
+  # pier-secrets.nix): by path only, never a value, since the config is in the Nix store.
+  secrets = osConfig.sops.secrets;
+  hasCredentials = osConfig.my.pier.credentials.enable or false;
+  credentials = {
+    # Tier 1, standing: pushing and pull requests, in every conversation. git reaches
+    # github.com over HTTPS with it, and a git@github.com: remote is rewritten to HTTPS.
+    github = {
+      token = secrets."pier/github_token".path;
+      variables = [ "GH_TOKEN" ];
+      git = [ "github.com" ];
+      grant = "everywhere";
+    };
+    # Tier 2, per project: SSH to vulcanus and its hosts, and mini-nas, from the projects
+    # that manage them. The agent signs only for these, checked against their host keys
+    # in known_hosts; one without a known key is left out (the daemon logs which).
+    infrastructure = {
+      sshKey = secrets."pier/ssh_key".path;
+      destinations = [
+        "root@vulcanus.forge.local"
+        # vulcanus's guests, reached through it (ProxyJump), or on the LAN.
+        "root@192.168.0.103" # wireguard
+        "root@192.168.0.105" # fileserver
+        "root@192.168.0.107" # pbs-primary
+        "root@192.168.0.108" # restic-repository
+        "root@192.168.0.109" # pbs's container
+        "root@mini-nas.forge.local"
+      ];
+      grant = [
+        "${config.home.homeDirectory}/repositories/vulcanus-proxmox"
+        "${config.home.homeDirectory}/repositories/mini-nas"
+      ];
+    };
+  };
 in
 {
   home.packages = [ pier ];
@@ -28,16 +64,19 @@ in
   # a change reaches it at its next restart, which keep-old (below) leaves to you.
   # A tool call gets only the environment contract's variables: the login shell's, the
   # project's direnv, these, and pier's identity; nothing of the daemon's or a pane's.
-  xdg.configFile."pier/config.yaml".source = (pkgs.formats.yaml { }).generate "pier-config.yaml" {
-    inherit skills;
-    tools.variables = {
-      # Agents' git config: plain `git diff`, without difftastic (default.nix).
-      GIT_CONFIG_GLOBAL = agentGitConfig;
-      # No pager waits on a terminal that isn't there.
-      PAGER = "cat";
-      GIT_PAGER = "cat";
-    };
-  };
+  xdg.configFile."pier/config.yaml".source = (pkgs.formats.yaml { }).generate "pier-config.yaml" (
+    {
+      inherit skills;
+      tools.variables = {
+        # Agents' git config: plain `git diff`, without difftastic (default.nix).
+        GIT_CONFIG_GLOBAL = agentGitConfig;
+        # No pager waits on a terminal that isn't there.
+        PAGER = "cat";
+        GIT_PAGER = "cat";
+      };
+    }
+    // lib.optionalAttrs hasCredentials { inherit credentials; }
+  );
 
   systemd.user.services.pier = {
     Unit = {
@@ -53,12 +92,8 @@ in
         # pi-claude-code runs `claude` from the PATH otherwise.
         "PI_CLAUDE_CODE_COMMAND=${lib.getExe pkgs.claude-code}"
         # For the daemon and Claude Code themselves; tools get the login shell's PATH.
+        # Nothing else: config.yaml (above) says what pier runs with.
         "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
-        # Until a pier release reads config.yaml and its tools' variables (pier's
-        # environment work, DArtagan/pier#23; 0.9.0 doesn't): its tools inherit these.
-        # Remove both with that bump.
-        "GIT_CONFIG_GLOBAL=${agentGitConfig}"
-        "PIER_SKILLS=${lib.concatStringsSep ":" skills}"
       ];
       # Durable runs each tool, and pi-claude-code each Claude Code, in a process group of
       # its own, so only the cgroup kill reaps them when the daemon stops or dies.
