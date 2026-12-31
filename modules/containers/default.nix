@@ -75,6 +75,9 @@
         dockerCompat = true;
         dockerSocket.enable = true;
         defaultNetwork.settings.dns_enabled = true;
+        # Containers with `pull = "newer"` (modules/ai-server) leave the replaced
+        # image behind, untagged, on every update. Prune those weekly.
+        autoPrune.enable = true;
       };
     };
   };
