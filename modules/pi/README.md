@@ -391,3 +391,51 @@ the pane's directory with the pane's variables and the agents' git config.
 
 Bumping pier: `modules/pi/UPDATING.md`. Its pi packages come from its own lockfile, so
 bumping pi there is pier's business (its gate, its changelog), not this repo's.
+
+## Pi Roam
+
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Earendil's own app on
+Pi Durable, which pier is moving onto (pier's `todos/roam.md`). `roam.nix` packages it from npm
+(`pkgs/pi-roam`) and runs one server per NixOS host as a user service, beside pier's daemon.
+
+```bash
+pier roam                     # the terminal client: this directory's newest session, or a new one
+pi-roam login --link          # a sign-in link for a browser, good once, for 10 minutes
+pi-roam status
+systemctl --user restart pi-roam    # pick up a new version or settings, when idle
+journalctl --user -u pi-roam
+```
+
+The page is <http://127.0.0.1:8799>, on this machine alone. Plain `pi-roam`, and `start`, `stop`
+and `restart`, run a server of their own outside systemd: leave those to `systemctl`.
+
+**Once per host, by hand:** in the page, Global's Settings, Agent tools, switch off Terminal
+tools. With them an agent could type into the terminals you open there, and `pi.json` can't
+set it.
+
+How it's set up, and why:
+
+- **Its settings** are `~/.config/pi/server/default/pi.json`, which Roam reads and never writes:
+  pier's Claude Code plugin, from pier's own package, and Opus 5.6 as the default. So it uses
+  Claude Code's login, as pier does.
+- **Agents' commands get all of the server's variables**, so the unit's script starts it with
+  a login shell's, by the list pier uses, and nothing else: no SSH agent, display, session bus
+  or `XDG_RUNTIME_DIR`. As with pier, that isn't a boundary: a command still runs as you.
+- **A project's direnv isn't loaded.** `~/.config/pi/AGENTS.md` tells agents to run commands
+  through `direnv exec .`, and to leave a blocked `.envrc` to you. A new worktree's needs
+  its own `direnv allow`, which pier does by itself and this doesn't.
+- **GitHub:** the agents' token (`pier-secrets.nix`), read from its file as it's used. git gets it
+  from a credential helper in `~/.config/git/config-roam`, which also sends SSH remotes over
+  HTTPS; `gh` gets it from a wrapper. It's in no other command's variables, but nothing
+  redacts it if a command prints it. The agents' SSH key isn't offered.
+- **Skills:** the tools' (`tools.nix`), linked into `~/.config/pi/skills`.
+- **`KillMode=control-group`** and **`X-SwitchMethod=keep-old`**, as for pier, for the same reasons.
+- **Its data** is `~/.local/share/pi/pis/default`. Nothing here backs it up.
+
+The environment and credentials become Roam plugins later, with pier's own rules.
+
+Checked on thenixbeast on 2026-12-31, before the first switch, with the unit's script, the
+generated files and a throwaway home: a Claude turn from `pier roam` had only the listed
+variables, `gh` and git reached GitHub with the token (a push as a dry run), the four skills
+were offered, and a stop under `systemd-run` ended a running command. The browser's page
+wasn't opened, and the Steam Deck's was only built.
