@@ -21,6 +21,7 @@ stay behind in `~/.pi/agent/npm` or `~/.pi/agent/git`.
 | `agegr-pi-web` | npm tarball, plus the repo's lockfile | `version`, `hash` | lockfile hash, `npmDepsHash` | its own launcher, `pi-web.sh` |
 | `ketch` | nixpkgs, wrapped in `pkgs/ketch` | `flake.lock` | | its skill, and a wrapper |
 | `pier` | GitHub tag (`DArtagan/pier`, release-please) | `version`, `hash` | `npmDepsHash` | |
+| `pi-roam` | npm, by the lockfile in `pkgs/pi-roam` | `package.json`, `package-lock.json` | `npmDepsHash` | |
 
 pi and ketch move with the regular update flow in `CLAUDE.md`. After pi does, check the
 extensions as in step 7 below: the bridge, pi-remote-control and agegr pi-web all
@@ -53,6 +54,11 @@ npm view @juicesharp/rpiv-ask-user-question version     # npm releases
   `CHANGELOG.md`. It pins its own pi packages, so a pi bump there has passed pier's
   gate, not this repo's. `npmDepsHash` can come straight from the tag's lockfile:
   `prefetch-npm-deps package-lock.json` (from `nixpkgs#prefetch-npm-deps`).
+- **pi-roam** moves with pier, never alone: `pier roam` is built for one version of it, and
+  a server of another may refuse it (not tried). The version is the one in the pier tag's `package.json`
+  (`@earendil-works/pi-roam`). Set it in `pkgs/pi-roam/package.json`, run `npm install
+  --package-lock-only --ignore-scripts` there, then `prefetch-npm-deps package-lock.json`.
+  It's an alpha: read pi's changelogs, and copy `~/.local/share/pi` first.
 - **ketch** isn't bumped by hand. To get ahead of nixpkgs, build it from source
   again (git history has the `buildGoModule` for 0.19.0), with a `TODO` to return.
 
@@ -183,6 +189,7 @@ errors. Then try what it does:
 | agegr-pi-web | Before switching, run the new build alongside the service (below). Two new sessions in a row must both answer on a claude-bridge model: the bridge's registration patch is for the second. Its output must not warn that it "could not rotate pi-web's preview-mode secrets" (see `pi-web.sh`). |
 | ketch | `ketch search --json --limit 3 "<query>"` returns results. |
 | pier | Before switching, run the new build's `bin/pier daemon` with `PIER_SOCKET` and `PIER_STATE_DIR` in `/tmp` (under `systemd-run --user`, with the unit's `Environment=`, to check the unit too), then `PIER_SOCKET=… <new>/bin/pier` in a scratch folder: a prompt that runs bash gets an answer. After a switch: `systemctl --user restart pier` when idle, then `pier list --all`. |
+| pi-roam | Before switching, run the new unit's `ExecStart` script with `HOME` a short scratch folder (`/tmp/x`) that holds the generated `.config`, on a host where nothing listens on 8799; then the new `pier roam` with the same `HOME`: a prompt that runs `env` shows only the listed variables, and `gh api user` answers. After a switch: `systemctl --user restart pi-roam` when idle, then `pier roam list --all`. |
 
 Kill the tmux session afterwards. Say in the commit or PR what wasn't tested.
 

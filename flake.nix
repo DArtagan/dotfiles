@@ -139,6 +139,7 @@
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
+                      ./modules/pi/roam.nix
                       ./modules/stylix/hm.nix
                       ./modules/syncthing
                       ./modules/tailscale/hm.nix
@@ -205,6 +206,7 @@
                       ./modules/kdeconnect/hm.nix
                       ./modules/pi/pier.nix
                       ./modules/pi/remote.nix
+                      ./modules/pi/roam.nix
                       ./modules/syncthing
                       ./modules/tailscale/hm.nix
                     ];
